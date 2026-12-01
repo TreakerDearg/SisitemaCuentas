@@ -220,6 +220,35 @@ export default function ActiveSession({ data, onDataChange, onSessionClosed }: A
               </span>
             </div>
           </div>
+
+          {/* Desglose por método de pago: Efectivo vs Transferencia */}
+          <div className="grid grid-cols-2 gap-2.5">
+            <MethodBreakdownBox
+              icon="💵"
+              label="Efectivo"
+              income={summary.cashIncome}
+              expense={summary.cashExpense}
+              accentColor="var(--color-text-primary)"
+            />
+            <MethodBreakdownBox
+              icon="📱"
+              label="Transferencia"
+              income={summary.transferIncome}
+              expense={summary.transferExpense}
+              accentColor="var(--color-transfer)"
+            />
+          </div>
+
+          {(summary.totalIncome - summary.cashIncome - summary.transferIncome > 0 ||
+            summary.totalExpense - summary.cashExpense - summary.transferExpense > 0) && (
+            <MethodBreakdownBox
+              icon="💳"
+              label="Otro método"
+              income={summary.totalIncome - summary.cashIncome - summary.transferIncome}
+              expense={summary.totalExpense - summary.cashExpense - summary.transferExpense}
+              accentColor="var(--color-text-secondary)"
+            />
+          )}
         </section>
 
         {/* ── 2. BOTONERA DE ACCIÓN ERGONÓMICA (3 Botones principales) ── */}
@@ -448,6 +477,58 @@ export default function ActiveSession({ data, onDataChange, onSessionClosed }: A
       {toast && (
         <Toast message={toast.message} type={toast.type} onDismiss={() => setToast(null)} />
       )}
+    </div>
+  );
+}
+
+function MethodBreakdownBox({
+  icon,
+  label,
+  income,
+  expense,
+  accentColor,
+}: {
+  icon: string;
+  label: string;
+  income: number;
+  expense: number;
+  accentColor: string;
+}) {
+  const net = income - expense;
+  const netDisplayColor =
+    net > 0 ? 'var(--color-income)' : net < 0 ? 'var(--color-expense)' : 'var(--color-text-primary)';
+
+  return (
+    <div
+      className="rounded-2xl p-3 flex flex-col gap-1.5"
+      style={{
+        background: 'var(--color-surface-elevated)',
+        border: '1px solid var(--color-border-subtle)',
+      }}
+    >
+      <div className="flex items-center justify-between gap-1">
+        <span className="text-xs font-bold flex items-center gap-1" style={{ color: accentColor }}>
+          <span aria-hidden="true">{icon}</span>
+          <span>{label}</span>
+        </span>
+        <span className="text-sm font-extrabold tabular" style={{ color: netDisplayColor }}>
+          {net > 0 ? '+' : net < 0 ? '−' : ''}{formatCurrency(Math.abs(net))}
+        </span>
+      </div>
+
+      <div className="flex items-center justify-between text-xs pt-1 border-t" style={{ borderColor: 'var(--color-border-subtle)' }}>
+        <span style={{ color: 'var(--color-text-muted)' }}>Ingresos</span>
+        <span className="tabular font-bold" style={{ color: 'var(--color-income)' }}>
+          +{formatCurrency(income)}
+        </span>
+      </div>
+
+      <div className="flex items-center justify-between text-xs">
+        <span style={{ color: 'var(--color-text-muted)' }}>Gastos</span>
+        <span className="tabular font-bold" style={{ color: 'var(--color-expense)' }}>
+          −{formatCurrency(expense)}
+        </span>
+      </div>
     </div>
   );
 }

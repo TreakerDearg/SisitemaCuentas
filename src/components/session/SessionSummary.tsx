@@ -79,18 +79,32 @@ export default function SessionSummary({ data, actualCash, onRestart }: SessionS
         {/* ── Efectivo / Transferencias ── */}
         <SectionCard>
           <SectionHeader label="Desglose por método" />
-          <Row
+          <MethodSummaryRow
             label="Efectivo"
-            value={formatCurrency(summary.cashIncome - summary.cashExpense)}
+            income={summary.cashIncome}
+            expense={summary.cashExpense}
             icon={<CashDot />}
           />
-          <Row
+          <MethodSummaryRow
             label="Transferencias"
-            value={formatCurrency(summary.transferIncome - summary.transferExpense)}
-            color="var(--color-transfer)"
+            income={summary.transferIncome}
+            expense={summary.transferExpense}
+            labelColor="var(--color-transfer)"
             icon={<TransferDot />}
-            last
+            last={
+              summary.totalIncome - summary.cashIncome - summary.transferIncome === 0 &&
+              summary.totalExpense - summary.cashExpense - summary.transferExpense === 0
+            }
           />
+          {(summary.totalIncome - summary.cashIncome - summary.transferIncome > 0 ||
+            summary.totalExpense - summary.cashExpense - summary.transferExpense > 0) && (
+            <MethodSummaryRow
+              label="Otro método"
+              income={summary.totalIncome - summary.cashIncome - summary.transferIncome}
+              expense={summary.totalExpense - summary.cashExpense - summary.transferExpense}
+              last
+            />
+          )}
         </SectionCard>
 
         {/* ── Caja ── */}
@@ -160,6 +174,52 @@ function SectionHeader({ label }: { label: string }) {
       }}
     >
       <span className="section-label">{label}</span>
+    </div>
+  );
+}
+
+function MethodSummaryRow({
+  label,
+  income,
+  expense,
+  labelColor,
+  icon,
+  last = false,
+}: {
+  label: string;
+  income: number;
+  expense: number;
+  labelColor?: string;
+  icon?: React.ReactNode;
+  last?: boolean;
+}) {
+  const net = income - expense;
+  const netColor =
+    net > 0 ? 'var(--color-income)' : net < 0 ? 'var(--color-expense)' : 'var(--color-text-primary)';
+
+  return (
+    <div
+      className="flex flex-col gap-1.5 px-5 py-3.5"
+      style={{
+        background: 'var(--color-surface)',
+        borderBottom: last ? 'none' : '1px solid var(--color-border-subtle)',
+      }}
+    >
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          {icon}
+          <span className="text-sm font-semibold" style={{ color: labelColor ?? 'var(--color-text-secondary)' }}>
+            {label}
+          </span>
+        </div>
+        <span className="text-sm font-bold tabular" style={{ color: netColor }}>
+          {net > 0 ? '+' : net < 0 ? '−' : ''}{formatCurrency(Math.abs(net))}
+        </span>
+      </div>
+      <div className="flex items-center justify-between text-xs pl-4" style={{ color: 'var(--color-text-muted)' }}>
+        <span>Ingresos: <strong className="tabular" style={{ color: 'var(--color-income)' }}>+{formatCurrency(income)}</strong></span>
+        <span>Gastos: <strong className="tabular" style={{ color: 'var(--color-expense)' }}>−{formatCurrency(expense)}</strong></span>
+      </div>
     </div>
   );
 }
