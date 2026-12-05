@@ -172,36 +172,78 @@ export default function ActiveSession({ data, onDataChange, onSessionClosed }: A
           }}
           aria-label="Panel de Control de Caja"
         >
-          {/* Fila Principal: Efectivo en Mano */}
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="section-label">Efectivo en caja</p>
-              <p className="text-3xl font-extrabold tabular tracking-tight" style={{ color: 'var(--color-text-primary)' }}>
-                {formatCurrency(summary.expectedCash)}
-              </p>
-              <p className="text-xs font-medium mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
-                Caja inicial: {formatCurrency(session.initialCash)}
-              </p>
-            </div>
+          {/* ── MÉTRICA HERO: Generado hoy ── */}
+          <div className="flex flex-col gap-1.5">
+            <p className="section-label">Generado hoy</p>
+            <p className="text-4xl font-extrabold tabular tracking-tight" style={{ color: netColor }}>
+              {summary.netResult >= 0 ? '+' : '−'}{formatCurrency(Math.abs(summary.netResult))}
+            </p>
 
-            {/* Ganancia Neta Destacada */}
-            <div className="text-right">
-              <p className="section-label">Ganancia neta</p>
-              <p className="text-2xl font-extrabold tabular" style={{ color: netColor }}>
-                {summary.netResult >= 0 ? '+' : '−'}{formatCurrency(Math.abs(summary.netResult))}
-              </p>
-              <p className="text-xs font-medium mt-0.5 tabular" style={{ color: 'var(--color-transfer)' }}>
-                {formatCurrency(summary.transferIncome - summary.transferExpense)} transf.
-              </p>
+            {/* Desglose del neto: efectivo vs transferencia */}
+            <div className="flex items-center gap-2 flex-wrap mt-0.5">
+              <span
+                className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-xl tabular"
+                style={{
+                  background: 'var(--color-surface-elevated)',
+                  color: 'var(--color-text-secondary)',
+                  border: '1px solid var(--color-border-subtle)',
+                }}
+              >
+                💵
+                {(() => {
+                  const cashNet = summary.cashIncome - summary.cashExpense;
+                  return <span style={{ color: cashNet >= 0 ? 'var(--color-income)' : 'var(--color-expense)' }}>
+                    {cashNet >= 0 ? '+' : '−'}{formatCurrency(Math.abs(cashNet))} efectivo
+                  </span>;
+                })()}
+              </span>
+              <span
+                className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-xl tabular"
+                style={{
+                  background: 'var(--color-surface-elevated)',
+                  color: 'var(--color-text-secondary)',
+                  border: '1px solid var(--color-border-subtle)',
+                }}
+              >
+                📱
+                {(() => {
+                  const transferNet = summary.transferIncome - summary.transferExpense;
+                  return <span style={{ color: transferNet >= 0 ? 'var(--color-income)' : 'var(--color-expense)' }}>
+                    {transferNet >= 0 ? '+' : '−'}{formatCurrency(Math.abs(transferNet))} transf.
+                  </span>;
+                })()}
+              </span>
             </div>
           </div>
 
-          {/* Sub-barra de Resumen Rápido */}
+          {/* ── FILA SECUNDARIA: Efectivo en mano con contexto del saldo inicial ── */}
           <div
-            className="flex items-center justify-between px-3.5 py-2 rounded-2xl text-xs font-bold border-t"
+            className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl"
             style={{
               background: 'var(--color-surface-elevated)',
-              borderColor: 'var(--color-border-subtle)',
+              border: '1px solid var(--color-border-subtle)',
+            }}
+          >
+            <div className="flex items-center gap-1.5 text-sm font-semibold" style={{ color: 'var(--color-text-secondary)' }}>
+              <span>💵</span>
+              <span>Efectivo en mano:</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-extrabold tabular" style={{ color: 'var(--color-text-primary)' }}>
+                {formatCurrency(summary.expectedCash)}
+              </span>
+              <span className="text-xs font-medium tabular" style={{ color: 'var(--color-text-muted)' }}>
+                (inicio: {formatCurrency(session.initialCash)})
+              </span>
+            </div>
+          </div>
+
+          {/* ── Sub-barra de Resumen Rápido ── */}
+          <div
+            className="flex items-center justify-between px-3.5 py-2 rounded-2xl text-xs font-bold"
+            style={{
+              background: 'var(--color-surface-elevated)',
+              border: '1px solid var(--color-border-subtle)',
             }}
           >
             <div className="flex items-center gap-1.5">
