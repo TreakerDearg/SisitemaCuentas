@@ -118,6 +118,20 @@ export async function closeSession(
   });
 }
 
+/**
+ * Ajusta el initialCash de una sesión abierta para que expectedCash coincida con actualCash.
+ * Puede llamarse múltiples veces durante la jornada.
+ */
+export async function adjustSessionCash(
+  id: string,
+  actualCash: number
+): Promise<WorkSession> {
+  return apiFetch<WorkSession>(`/api/sessions/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ actualCash }),
+  });
+}
+
 // ─── Transactions ──────────────────────────────
 
 export async function createTransaction(

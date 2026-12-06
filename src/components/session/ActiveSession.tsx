@@ -14,6 +14,7 @@ import FuelKmModal from '@/components/fuel/FuelKmModal';
 import Toast, { ToastType } from '@/components/ui/Toast';
 import ThemeToggle from '@/components/ui/ThemeToggle';
 import Link from 'next/link';
+import { adjustSessionCash } from '@/lib/api';
 
 interface ActiveSessionProps {
   data: ActiveSessionData;
@@ -21,7 +22,7 @@ interface ActiveSessionProps {
   onSessionClosed: (session: WorkSession, actualCash: number) => void;
 }
 
-type Sheet = 'income' | 'expense' | 'fuel' | 'close' | 'detail' | null;
+type Sheet = 'income' | 'expense' | 'fuel' | 'close' | 'detail' | 'adjustCash' | null;
 interface ToastState { message: string; type: ToastType; }
 
 export default function ActiveSession({ data, onDataChange, onSessionClosed }: ActiveSessionProps) {
@@ -30,6 +31,7 @@ export default function ActiveSession({ data, onDataChange, onSessionClosed }: A
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
   const [txFilter, setTxFilter] = useState<'all' | 'fuel'>('all');
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [cashAdjustedAt, setCashAdjustedAt] = useState<Date | null>(null);
 
   const vehicleName =
     typeof session.vehicleId === 'object' && session.vehicleId !== null
@@ -229,12 +231,35 @@ export default function ActiveSession({ data, onDataChange, onSessionClosed }: A
               <span>Efectivo en mano:</span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-sm font-extrabold tabular" style={{ color: 'var(--color-text-primary)' }}>
-                {formatCurrency(summary.expectedCash)}
-              </span>
-              <span className="text-xs font-medium tabular" style={{ color: 'var(--color-text-muted)' }}>
-                (inicio: {formatCurrency(session.initialCash)})
-              </span>
+              <div className="flex flex-col items-end">
+                <div className="flex items-center gap-1">
+                  {!cashAdjustedAt && (
+                    <span className="text-xs font-medium tabular" style={{ color: 'var(--color-text-muted)' }}>~</span>
+                  )}
+                  <span className="text-sm font-extrabold tabular" style={{ color: 'var(--color-text-primary)' }}>
+                    {formatCurrency(summary.expectedCash)}
+                  </span>
+                </div>
+                <span className="text-xs font-medium tabular" style={{ color: 'var(--color-text-muted)' }}>
+                  {cashAdjustedAt
+                    ? `ajustado ${formatTime(cashAdjustedAt.toISOString())}`
+                    : `inicio: ${formatCurrency(session.initialCash)}`}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveSheet('adjustCash')}
+                className="flex items-center justify-center w-7 h-7 rounded-xl transition-all active:scale-95 cursor-pointer"
+                style={{
+                  background: 'var(--color-surface)',
+                  border: '1px solid var(--color-border)',
+                  color: 'var(--color-accent)',
+                }}
+                title="Ajustar efectivo en caja"
+                aria-label="Ajustar efectivo en caja"
+              >
+                <PencilIcon size={13} />
+              </button>
             </div>
           </div>
 
@@ -516,6 +541,23 @@ export default function ActiveSession({ data, onDataChange, onSessionClosed }: A
         />
       </BottomSheet>
 
+      <BottomSheet open={activeSheet === 'adjustCash'} onClose={closeAllSheets} title="Ajustar efectivo en caja">
+        <AdjustCashSheet
+          data={data}
+          onAdjusted={(updatedSession, declaredCash) => {
+            const updated: ActiveSessionData = {
+              ...data,
+              session: { ...data.session, initialCash: updatedSession.initialCash },
+            };
+            onDataChange(recalculate(updated, data.transactions));
+            setCashAdjustedAt(new Date());
+            closeAllSheets();
+            showToast(`✓ Caja ajustada a ${formatCurrency(declaredCash)}`, 'success');
+          }}
+          onCancel={closeAllSheets}
+        />
+      </BottomSheet>
+
       {toast && (
         <Toast message={toast.message} type={toast.type} onDismiss={() => setToast(null)} />
       )}
@@ -611,6 +653,161 @@ function ArrowDownIcon({ color = 'currentColor', size = 18 }: { color?: string; 
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path d="M12 5v14M19 12l-7 7-7-7" stroke={color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+// ── AdjustCashSheet ────────────────────────────────────────────────────────────
+// Formulario para declarar cuánto efectivo hay realmente en caja.
+// Ajusta initialCash en la BD para que expectedCash coincida con lo declarado.
+
+interface AdjustCashSheetProps {
+  data: ActiveSessionData;
+  onAdjusted: (updatedSession: WorkSession, declaredCash: number) => void;
+  onCancel: () => void;
+}
+
+function AdjustCashSheet({ data, onAdjusted, onCancel }: AdjustCashSheetProps) {
+  const { session, summary } = data;
+  const [value, setValue] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+
+  const parsed = value !== '' ? parseFloat(value.replace(',', '.')) : null;
+  const diff = parsed !== null && !isNaN(parsed) ? parsed - summary.expectedCash : null;
+
+  const diffColor =
+    diff === null
+      ? 'var(--color-text-muted)'
+      : diff === 0
+      ? 'var(--color-income)'
+      : diff > 0
+      ? 'var(--color-income)'
+      : 'var(--color-warning)';
+
+  async function handleConfirm() {
+    if (parsed === null || isNaN(parsed) || parsed < 0) {
+      setError('Ingresá un monto válido.');
+      return;
+    }
+    setSubmitting(true);
+    setError('');
+    try {
+      const updated = await adjustSessionCash(session._id, parsed);
+      onAdjusted(updated, parsed);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo ajustar la caja. Intentá nuevamente.');
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-5 px-5 py-6">
+      {/* Contexto: qué tiene el sistema ahora */}
+      <div
+        className="flex items-center justify-between px-4 py-3 rounded-2xl"
+        style={{
+          background: 'var(--color-surface-elevated)',
+          border: '1px solid var(--color-border-subtle)',
+        }}
+      >
+        <span className="text-sm font-medium" style={{ color: 'var(--color-text-secondary)' }}>
+          Efectivo estimado por el sistema
+        </span>
+        <span className="text-sm font-extrabold tabular" style={{ color: 'var(--color-text-primary)' }}>
+          {formatCurrency(summary.expectedCash)}
+        </span>
+      </div>
+
+      {/* Input del monto real */}
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="adjust-cash-input" className="section-label">
+          ¿Cuánto tenés en efectivo ahora?
+        </label>
+        <div
+          className="flex items-center rounded-2xl px-4 gap-2"
+          style={{
+            background: 'var(--color-surface)',
+            border: error ? '1px solid var(--color-expense)' : '1px solid var(--color-border)',
+            minHeight: '64px',
+          }}
+        >
+          <span className="text-2xl font-light" style={{ color: 'var(--color-text-muted)' }}>$</span>
+          <input
+            id="adjust-cash-input"
+            type="number"
+            inputMode="decimal"
+            min="0"
+            step="any"
+            placeholder={String(Math.round(summary.expectedCash))}
+            value={value}
+            onChange={(e) => { setValue(e.target.value); setError(''); }}
+            className="flex-1 bg-transparent text-3xl font-bold outline-none tabular"
+            style={{ color: 'var(--color-text-primary)' }}
+            autoFocus
+            aria-label="Efectivo real en caja"
+          />
+        </div>
+        {error && (
+          <p className="text-xs" style={{ color: 'var(--color-expense)' }} role="alert">{error}</p>
+        )}
+      </div>
+
+      {/* Preview diferencia en tiempo real */}
+      {diff !== null && (
+        <div
+          className="flex items-center justify-between px-4 py-2.5 rounded-2xl"
+          style={{
+            background: diff === 0 ? 'var(--color-income-softer)' : 'var(--color-warning-softer)',
+            border: `1px solid ${diff === 0 ? 'var(--color-income-border)' : 'var(--color-warning-border)'}`,
+          }}
+        >
+          <span className="text-xs font-medium" style={{ color: diffColor }}>
+            {diff === 0 ? '✓ Coincide con el estimado' : diff > 0 ? '↑ Más de lo estimado' : '↓ Menos de lo estimado'}
+          </span>
+          {diff !== 0 && (
+            <span className="text-xs font-bold tabular" style={{ color: diffColor }}>
+              {diff > 0 ? '+' : ''}{formatCurrency(diff)}
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Explicación */}
+      <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
+        Al confirmar, el sistema ajusta el saldo base para que el efectivo en mano refleje exactamente lo que contás. Los movimientos registrados no cambian.
+      </p>
+
+      <div className="flex flex-col gap-3 pt-1 pb-2">
+        <Button
+          variant="primary"
+          size="xl"
+          fullWidth
+          onClick={handleConfirm}
+          loading={submitting}
+          disabled={parsed === null || isNaN(parsed) || parsed < 0}
+        >
+          Confirmar ajuste
+        </Button>
+        <Button variant="ghost" size="md" fullWidth onClick={onCancel} disabled={submitting}>
+          Cancelar
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function PencilIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"
+        stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+      />
+      <path
+        d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"
+        stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+      />
     </svg>
   );
 }
