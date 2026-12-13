@@ -174,51 +174,41 @@ export default function ActiveSession({ data, onDataChange, onSessionClosed }: A
           }}
           aria-label="Panel de Control de Caja"
         >
-          {/* ── MÉTRICA HERO: Generado hoy ── */}
-          <div className="flex flex-col gap-1.5">
-            <p className="section-label">Generado hoy</p>
-            <p className="text-4xl font-extrabold tabular tracking-tight" style={{ color: netColor }}>
-              {summary.netResult >= 0 ? '+' : '−'}{formatCurrency(Math.abs(summary.netResult))}
-            </p>
-
-            {/* Desglose del neto: efectivo vs transferencia */}
-            <div className="flex items-center gap-2 flex-wrap mt-0.5">
-              <span
-                className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-xl tabular"
+          {/* ── MÉTRICA HERO: Dinero total en caja ── */}
+          <div className="flex flex-col gap-1">
+            <p className="section-label">💵 Dinero total</p>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-1.5">
+                {!cashAdjustedAt && (
+                  <span className="text-xs font-medium tabular" style={{ color: 'var(--color-text-muted)' }}>~</span>
+                )}
+                <p className="text-4xl font-extrabold tabular tracking-tight" style={{ color: 'var(--color-text-primary)' }}>
+                  {formatCurrency(summary.expectedCash)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveSheet('adjustCash')}
+                className="flex items-center justify-center w-8 h-8 rounded-xl transition-all active:scale-95 cursor-pointer flex-shrink-0"
                 style={{
                   background: 'var(--color-surface-elevated)',
-                  color: 'var(--color-text-secondary)',
-                  border: '1px solid var(--color-border-subtle)',
+                  border: '1px solid var(--color-border)',
+                  color: 'var(--color-accent)',
                 }}
+                title="Ajustar dinero en caja"
+                aria-label="Ajustar dinero en caja"
               >
-                💵
-                {(() => {
-                  const cashNet = summary.cashIncome - summary.cashExpense;
-                  return <span style={{ color: cashNet >= 0 ? 'var(--color-income)' : 'var(--color-expense)' }}>
-                    {cashNet >= 0 ? '+' : '−'}{formatCurrency(Math.abs(cashNet))} efectivo
-                  </span>;
-                })()}
-              </span>
-              <span
-                className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-xl tabular"
-                style={{
-                  background: 'var(--color-surface-elevated)',
-                  color: 'var(--color-text-secondary)',
-                  border: '1px solid var(--color-border-subtle)',
-                }}
-              >
-                📱
-                {(() => {
-                  const transferNet = summary.transferIncome - summary.transferExpense;
-                  return <span style={{ color: transferNet >= 0 ? 'var(--color-income)' : 'var(--color-expense)' }}>
-                    {transferNet >= 0 ? '+' : '−'}{formatCurrency(Math.abs(transferNet))} transf.
-                  </span>;
-                })()}
-              </span>
+                <PencilIcon size={14} />
+              </button>
             </div>
+            <p className="text-xs font-medium" style={{ color: 'var(--color-text-muted)' }}>
+              {cashAdjustedAt
+                ? `ajustado ${formatTime(cashAdjustedAt.toISOString())} · inicio: ${formatCurrency(session.initialCash)}`
+                : `~estimado · inicio: ${formatCurrency(session.initialCash)}`}
+            </p>
           </div>
 
-          {/* ── FILA SECUNDARIA: Efectivo en mano con contexto del saldo inicial ── */}
+          {/* ── FILA SECUNDARIA: Generado hoy ── */}
           <div
             className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl"
             style={{
@@ -226,40 +216,35 @@ export default function ActiveSession({ data, onDataChange, onSessionClosed }: A
               border: '1px solid var(--color-border-subtle)',
             }}
           >
-            <div className="flex items-center gap-1.5 text-sm font-semibold" style={{ color: 'var(--color-text-secondary)' }}>
-              <span>💵</span>
-              <span>Efectivo en mano:</span>
-            </div>
+            <span className="text-sm font-semibold" style={{ color: 'var(--color-text-secondary)' }}>
+              Generado hoy
+            </span>
             <div className="flex items-center gap-2">
-              <div className="flex flex-col items-end">
-                <div className="flex items-center gap-1">
-                  {!cashAdjustedAt && (
-                    <span className="text-xs font-medium tabular" style={{ color: 'var(--color-text-muted)' }}>~</span>
-                  )}
-                  <span className="text-sm font-extrabold tabular" style={{ color: 'var(--color-text-primary)' }}>
-                    {formatCurrency(summary.expectedCash)}
-                  </span>
-                </div>
-                <span className="text-xs font-medium tabular" style={{ color: 'var(--color-text-muted)' }}>
-                  {cashAdjustedAt
-                    ? `ajustado ${formatTime(cashAdjustedAt.toISOString())}`
-                    : `inicio: ${formatCurrency(session.initialCash)}`}
-                </span>
+              <div className="flex items-center gap-1.5">
+                {(() => {
+                  const cashNet = summary.cashIncome - summary.cashExpense;
+                  return (
+                    <span className="text-xs font-bold tabular" style={{ color: 'var(--color-text-muted)' }}>
+                      💵 <span style={{ color: cashNet >= 0 ? 'var(--color-income)' : 'var(--color-expense)' }}>
+                        {cashNet >= 0 ? '+' : '−'}{formatCurrency(Math.abs(cashNet))}
+                      </span>
+                    </span>
+                  );
+                })()}
+                {(() => {
+                  const transferNet = summary.transferIncome - summary.transferExpense;
+                  return (
+                    <span className="text-xs font-bold tabular" style={{ color: 'var(--color-text-muted)' }}>
+                      📱 <span style={{ color: transferNet >= 0 ? 'var(--color-income)' : 'var(--color-expense)' }}>
+                        {transferNet >= 0 ? '+' : '−'}{formatCurrency(Math.abs(transferNet))}
+                      </span>
+                    </span>
+                  );
+                })()}
               </div>
-              <button
-                type="button"
-                onClick={() => setActiveSheet('adjustCash')}
-                className="flex items-center justify-center w-7 h-7 rounded-xl transition-all active:scale-95 cursor-pointer"
-                style={{
-                  background: 'var(--color-surface)',
-                  border: '1px solid var(--color-border)',
-                  color: 'var(--color-accent)',
-                }}
-                title="Ajustar efectivo en caja"
-                aria-label="Ajustar efectivo en caja"
-              >
-                <PencilIcon size={13} />
-              </button>
+              <span className="text-base font-extrabold tabular" style={{ color: netColor }}>
+                {summary.netResult >= 0 ? '+' : '−'}{formatCurrency(Math.abs(summary.netResult))}
+              </span>
             </div>
           </div>
 
@@ -712,7 +697,7 @@ function AdjustCashSheet({ data, onAdjusted, onCancel }: AdjustCashSheetProps) {
         }}
       >
         <span className="text-sm font-medium" style={{ color: 'var(--color-text-secondary)' }}>
-          Efectivo estimado por el sistema
+          Dinero total estimado por el sistema
         </span>
         <span className="text-sm font-extrabold tabular" style={{ color: 'var(--color-text-primary)' }}>
           {formatCurrency(summary.expectedCash)}
@@ -722,7 +707,7 @@ function AdjustCashSheet({ data, onAdjusted, onCancel }: AdjustCashSheetProps) {
       {/* Input del monto real */}
       <div className="flex flex-col gap-1.5">
         <label htmlFor="adjust-cash-input" className="section-label">
-          ¿Cuánto tenés en efectivo ahora?
+          ¿Cuánto tenés en total ahora?
         </label>
         <div
           className="flex items-center rounded-2xl px-4 gap-2"
