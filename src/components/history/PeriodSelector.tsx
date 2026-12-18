@@ -1,6 +1,7 @@
 'use client';
 
 import type { PeriodPreset } from '@/types';
+import { getPeriodRange, formatDateRangeLabel } from '@/lib/format';
 
 interface Preset {
   value: PeriodPreset;
@@ -9,7 +10,9 @@ interface Preset {
 
 const PRESETS: Preset[] = [
   { value: 'today', label: 'Hoy' },
+  { value: 'yesterday', label: 'Ayer' },
   { value: 'week', label: 'Semana' },
+  { value: 'prev-week', label: 'Semana pas.' },
   { value: 'month', label: 'Mes' },
   { value: 'prev-month', label: 'Mes ant.' },
   { value: 'custom', label: 'Custom' },
@@ -22,8 +25,6 @@ interface PeriodSelectorProps {
   onChange: (preset: PeriodPreset, from: string, to: string) => void;
 }
 
-import { getPeriodRange } from '@/lib/format';
-
 export default function PeriodSelector({ preset, from, to, onChange }: PeriodSelectorProps) {
   function selectPreset(p: PeriodPreset) {
     if (p === 'custom') {
@@ -34,8 +35,22 @@ export default function PeriodSelector({ preset, from, to, onChange }: PeriodSel
     onChange(p, range.from, range.to);
   }
 
+  function handleCustomFrom(nextFrom: string) {
+    if (!nextFrom) return;
+    const clampedTo = to && nextFrom > to ? nextFrom : to;
+    onChange('custom', nextFrom, clampedTo);
+  }
+
+  function handleCustomTo(nextTo: string) {
+    if (!nextTo) return;
+    const clampedFrom = from && nextTo < from ? nextTo : from;
+    onChange('custom', clampedFrom, nextTo);
+  }
+
+  const rangeLabel = formatDateRangeLabel(from, to);
+
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2.5">
       {/* Tabs de preset */}
       <div
         className="flex gap-1.5 overflow-x-auto pb-0.5"
@@ -48,10 +63,11 @@ export default function PeriodSelector({ preset, from, to, onChange }: PeriodSel
           return (
             <button
               key={p.value}
+              type="button"
               role="tab"
               aria-selected={active}
               onClick={() => selectPreset(p.value)}
-              className="shrink-0 px-4 py-2.5 rounded-2xl text-xs font-bold transition-all cursor-pointer"
+              className="shrink-0 px-3.5 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer"
               style={{
                 background: active ? 'var(--color-accent)' : 'var(--color-surface)',
                 color: active ? '#FFFFFF' : 'var(--color-text-secondary)',
@@ -69,16 +85,25 @@ export default function PeriodSelector({ preset, from, to, onChange }: PeriodSel
         })}
       </div>
 
+      {/* Indicador claro del rango de fechas activo */}
+      {rangeLabel && preset !== 'custom' && (
+        <div className="flex items-center gap-1.5 px-1 text-xs font-semibold" style={{ color: 'var(--color-text-muted)' }}>
+          <span aria-hidden="true">📅</span>
+          <span>{rangeLabel}</span>
+        </div>
+      )}
+
       {/* Fechas personalizadas */}
       {preset === 'custom' && (
         <div className="flex gap-2 items-end animate-fade-in">
           <div className="flex-1 flex flex-col gap-1">
-            <label className="section-label">Desde</label>
+            <label htmlFor="period-from" className="section-label">Desde</label>
             <input
+              id="period-from"
               type="date"
               value={from}
               max={to}
-              onChange={(e) => onChange('custom', e.target.value, to)}
+              onChange={(e) => handleCustomFrom(e.target.value)}
               className="rounded-2xl px-3 py-2 text-sm outline-none"
               style={{
                 background: 'var(--color-surface)',
@@ -89,12 +114,13 @@ export default function PeriodSelector({ preset, from, to, onChange }: PeriodSel
             />
           </div>
           <div className="flex-1 flex flex-col gap-1">
-            <label className="section-label">Hasta</label>
+            <label htmlFor="period-to" className="section-label">Hasta</label>
             <input
+              id="period-to"
               type="date"
               value={to}
               min={from}
-              onChange={(e) => onChange('custom', from, e.target.value)}
+              onChange={(e) => handleCustomTo(e.target.value)}
               className="rounded-2xl px-3 py-2 text-sm outline-none"
               style={{
                 background: 'var(--color-surface)',

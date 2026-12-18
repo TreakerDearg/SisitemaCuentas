@@ -78,7 +78,7 @@ export default function TrendChart({ points }: TrendChartProps) {
                     fontSize="9"
                     fill="var(--color-text-muted)"
                   >
-                    {new Date(p.date).getDate()}
+                    {new Date(p.date).getUTCDate()}
                   </text>
                 </g>
               );

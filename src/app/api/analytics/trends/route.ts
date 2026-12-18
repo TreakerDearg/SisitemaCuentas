@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
 import WorkSession from '@/models/WorkSession';
 import Transaction from '@/models/Transaction';
+import { buildSessionDateFilter, getPreviousPeriodRange } from '@/lib/analyticsHelpers';
 
 /**
  * GET /api/analytics/trends
@@ -20,16 +21,8 @@ export async function GET(request: NextRequest) {
     const vehicleId = searchParams.get('vehicleId');
 
     const sessionFilter: Record<string, unknown> = { status: 'closed' };
-    if (from || to) {
-      const dateFilter: Record<string, Date> = {};
-      if (from) dateFilter.$gte = new Date(from);
-      if (to) {
-        const toDate = new Date(to);
-        toDate.setHours(23, 59, 59, 999);
-        dateFilter.$lte = toDate;
-      }
-      sessionFilter.date = dateFilter;
-    }
+    const dateFilter = buildSessionDateFilter(from, to);
+    if (dateFilter) sessionFilter.date = dateFilter;
     if (vehicleId) sessionFilter.vehicleId = vehicleId;
 
     const sessions = await WorkSession.find(sessionFilter)
@@ -68,12 +61,7 @@ export async function GET(request: NextRequest) {
     // También calcular el período anterior para comparación
     let previousPeriodNet: number | null = null;
     if (from && to) {
-      const fromDate = new Date(from);
-      const toDate = new Date(to);
-      const periodMs = toDate.getTime() - fromDate.getTime();
-
-      const prevTo = new Date(fromDate.getTime() - 1);
-      const prevFrom = new Date(fromDate.getTime() - periodMs - 1);
+      const { prevFrom, prevTo } = getPreviousPeriodRange(from, to);
 
       const prevSessions = await WorkSession.find({
         status: 'closed',

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type { Transaction } from '@/types';
 import { deleteTransaction, updateTransaction } from '@/lib/api';
-import { formatCurrency, formatTime, platformLabel, paymentLabel } from '@/lib/format';
+import { formatCurrency, formatKm, formatTime, platformLabel, paymentLabel, parseKm, parseMoney } from '@/lib/format';
 import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import SegmentedControl from '@/components/ui/SegmentedControl';
@@ -47,9 +47,17 @@ export default function TransactionDetail({
   const [platform, setPlatform] = useState<string>(transaction.platform ?? 'uber');
   const [paymentMethod, setPaymentMethod] = useState<string>(transaction.paymentMethod);
   const [description, setDescription] = useState(transaction.description ?? '');
+  const [kmInput, setKmInput] = useState(transaction.km !== undefined ? String(transaction.km) : '');
+  const [litersInput, setLitersInput] = useState(transaction.liters !== undefined ? String(transaction.liters) : '');
   const [amountError, setAmountError] = useState('');
 
   const isIncome = transaction.type === 'income';
+  const isFuelOrHasKm =
+    !isIncome &&
+    (transaction.km !== undefined ||
+      transaction.liters !== undefined ||
+      /combustible|nafta|gnc|gas/i.test(transaction.category?.name ?? '') ||
+      /combustible/i.test(transaction.description ?? ''));
   const amountColor = isIncome ? 'var(--color-income)' : 'var(--color-expense)';
   const amountBg = isIncome ? 'var(--color-income-softer)' : 'var(--color-expense-softer)';
   const amountBorder = isIncome ? 'var(--color-income-border)' : 'var(--color-expense-border)';
@@ -68,19 +76,38 @@ export default function TransactionDetail({
   }
 
   async function handleSave() {
-    const val = parseFloat(amount);
+    const val = parseMoney(amount);
     if (!amount || isNaN(val) || val <= 0) {
       setAmountError('Ingresá un monto mayor a 0.');
       return;
     }
+
+    const parsedKmVal = kmInput.trim() !== '' ? parseKm(kmInput) : undefined;
+    if (kmInput.trim() !== '' && (parsedKmVal === undefined || isNaN(parsedKmVal) || parsedKmVal < 0)) {
+      setError('El odómetro ingresado no es válido.');
+      return;
+    }
+
+    const parsedLitersVal = litersInput.trim() !== '' ? parseFloat(litersInput.replace(',', '.')) : undefined;
+    if (litersInput.trim() !== '' && (parsedLitersVal === undefined || isNaN(parsedLitersVal) || parsedLitersVal < 0)) {
+      setError('Los litros ingresados no son válidos.');
+      return;
+    }
+
     setSaving(true);
     setError('');
     try {
       const updated = await updateTransaction(transaction._id, {
         amount: val,
         paymentMethod: paymentMethod as 'cash' | 'transfer' | 'other',
-        platform: isIncome ? (platform as 'uber' | 'didi' | 'other') : undefined,
+        platform: isIncome && transaction.platform ? (platform as 'uber' | 'didi' | 'other') : undefined,
         description: description.trim() || undefined,
+        ...(isFuelOrHasKm
+          ? {
+              km: parsedKmVal,
+              liters: parsedLitersVal,
+            }
+          : {}),
       });
       onUpdated(updated);
       setMode('view');
@@ -132,7 +159,22 @@ export default function TransactionDetail({
             label="Método"
             value={paymentLabel(transaction.paymentMethod)}
             valueColor={transaction.paymentMethod === 'transfer' ? 'var(--color-transfer)' : undefined}
+            last={transaction.km === undefined && transaction.liters === undefined && !transaction.description}
           />
+          {transaction.km !== undefined && (
+            <DetailRow
+              label="Odómetro"
+              value={`${formatKm(transaction.km)} km`}
+              last={transaction.liters === undefined && !transaction.description}
+            />
+          )}
+          {transaction.liters !== undefined && (
+            <DetailRow
+              label="Litros"
+              value={`${transaction.liters} L`}
+              last={!transaction.description}
+            />
+          )}
           {transaction.description && (
             <DetailRow label="Descripción" value={transaction.description} last />
           )}
@@ -214,7 +256,7 @@ export default function TransactionDetail({
         )}
       </div>
 
-      {isIncome && (
+      {isIncome && transaction.platform && (
         <SegmentedControl
           label="Plataforma"
           options={PLATFORM_OPTIONS}
@@ -231,6 +273,47 @@ export default function TransactionDetail({
         onChange={setPaymentMethod}
         accent={paymentMethod === 'transfer' ? 'transfer' : isIncome ? 'income' : 'expense'}
       />
+
+      {isFuelOrHasKm && (
+        <div className="grid grid-cols-2 gap-3">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="edit-km" className="section-label">Odómetro (km)</label>
+            <input
+              id="edit-km"
+              type="text"
+              inputMode="numeric"
+              placeholder="Ej: 125400"
+              value={kmInput}
+              onChange={(e) => setKmInput(e.target.value)}
+              className="w-full rounded-2xl px-4 py-3 text-base font-bold tabular outline-none"
+              style={{
+                background: 'var(--color-surface)',
+                border: '1px solid var(--color-border)',
+                color: 'var(--color-text-primary)',
+                minHeight: '52px',
+              }}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="edit-liters" className="section-label">Litros (opc.)</label>
+            <input
+              id="edit-liters"
+              type="text"
+              inputMode="decimal"
+              placeholder="Ej: 20"
+              value={litersInput}
+              onChange={(e) => setLitersInput(e.target.value)}
+              className="w-full rounded-2xl px-4 py-3 text-base font-bold tabular outline-none"
+              style={{
+                background: 'var(--color-surface)',
+                border: '1px solid var(--color-border)',
+                color: 'var(--color-text-primary)',
+                minHeight: '52px',
+              }}
+            />
+          </div>
+        </div>
+      )}
 
       <div className="flex flex-col gap-1.5">
         <label htmlFor="edit-desc" className="section-label">

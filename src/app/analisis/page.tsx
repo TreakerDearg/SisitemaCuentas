@@ -228,7 +228,7 @@ export default function AnalisisPage() {
 
             {/* ── 7. Métodos de pago ── */}
             {payments && (
-              <AnalyticsSection label="Método de cobro">
+              <AnalyticsSection label="Desglose por método de pago">
                 <PaymentBreakdownCard data={payments} />
               </AnalyticsSection>
             )}

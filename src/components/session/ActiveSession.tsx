@@ -11,6 +11,7 @@ import TransactionList from '@/components/transactions/TransactionList';
 import TransactionDetail from '@/components/transactions/TransactionDetail';
 import CloseSessionForm from './CloseSessionForm';
 import FuelKmModal from '@/components/fuel/FuelKmModal';
+import AdjustKmModal from '@/components/fuel/AdjustKmModal';
 import Toast, { ToastType } from '@/components/ui/Toast';
 import ThemeToggle from '@/components/ui/ThemeToggle';
 import Link from 'next/link';
@@ -22,7 +23,7 @@ interface ActiveSessionProps {
   onSessionClosed: (session: WorkSession, actualCash: number) => void;
 }
 
-type Sheet = 'income' | 'expense' | 'fuel' | 'close' | 'detail' | 'adjustCash' | null;
+type Sheet = 'income' | 'expense' | 'fuel' | 'adjust-km' | 'close' | 'detail' | 'adjustCash' | null;
 interface ToastState { message: string; type: ToastType; }
 
 export default function ActiveSession({ data, onDataChange, onSessionClosed }: ActiveSessionProps) {
@@ -74,14 +75,38 @@ export default function ActiveSession({ data, onDataChange, onSessionClosed }: A
 
   function handleTransactionUpdated(updated: Transaction) {
     const next = transactions.map((t) => (t._id === updated._id ? updated : t));
-    onDataChange(recalculate(data, next));
+    const recalculated = recalculate(data, next);
+    if (updated.km !== undefined) {
+      const topFuelWithKm = next.find((t) => t.km && t.km > 0);
+      recalculated.session = {
+        ...recalculated.session,
+        finalKm: topFuelWithKm?.km ?? recalculated.session.initialKm,
+      };
+    }
+    onDataChange(recalculated);
     closeAllSheets();
     showToast('Movimiento actualizado');
   }
 
+  function handleSessionKmUpdated(updatedSession: WorkSession) {
+    const nextData: ActiveSessionData = {
+      ...data,
+      session: { ...data.session, ...updatedSession },
+    };
+    onDataChange(recalculate(nextData, transactions));
+    closeAllSheets();
+    showToast(`KM inicial ajustado a ${formatKm(updatedSession.initialKm)} km`, 'success');
+  }
+
   function handleTransactionDeleted(id: string) {
     const next = transactions.filter((t) => t._id !== id);
-    onDataChange(recalculate(data, next));
+    const recalculated = recalculate(data, next);
+    const topFuelWithKm = next.find((t) => t.km && t.km > 0);
+    recalculated.session = {
+      ...recalculated.session,
+      finalKm: topFuelWithKm?.km ?? recalculated.session.initialKm,
+    };
+    onDataChange(recalculated);
     closeAllSheets();
     showToast('Movimiento eliminado', 'info');
   }
@@ -394,15 +419,16 @@ export default function ActiveSession({ data, onDataChange, onSessionClosed }: A
 
             <button
               type="button"
-              onClick={() => setActiveSheet('fuel')}
-              className="text-xs font-bold px-2 py-1 rounded-xl transition-all"
+              onClick={() => setActiveSheet('adjust-km')}
+              className="text-xs font-bold px-2.5 py-1.5 rounded-xl transition-all cursor-pointer active:scale-95"
               style={{
                 background: 'var(--color-surface-elevated)',
                 color: 'var(--color-accent)',
                 border: '1px solid var(--color-border)',
               }}
+              title="Corregir kilometraje"
             >
-              Actualizar
+              ✏️ Ajustar
             </button>
           </div>
         </div>
@@ -495,6 +521,16 @@ export default function ActiveSession({ data, onDataChange, onSessionClosed }: A
           session={session}
           lastKm={latestKm}
           onSaved={handleFuelSaved}
+          onCancel={closeAllSheets}
+        />
+      </BottomSheet>
+
+      <BottomSheet open={activeSheet === 'adjust-km'} onClose={closeAllSheets} title="Ajustar odómetro">
+        <AdjustKmModal
+          session={session}
+          latestFuelTx={fuelTransactions[0] ?? null}
+          onSessionKmUpdated={handleSessionKmUpdated}
+          onTransactionKmUpdated={handleTransactionUpdated}
           onCancel={closeAllSheets}
         />
       </BottomSheet>

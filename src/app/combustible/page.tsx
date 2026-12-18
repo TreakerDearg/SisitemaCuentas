@@ -8,6 +8,8 @@ import ThemeToggle from '@/components/ui/ThemeToggle';
 import BottomSheet from '@/components/ui/BottomSheet';
 import Button from '@/components/ui/Button';
 import FuelKmModal from '@/components/fuel/FuelKmModal';
+import AdjustKmModal from '@/components/fuel/AdjustKmModal';
+import TransactionDetail from '@/components/transactions/TransactionDetail';
 import Link from 'next/link';
 
 export default function CombustiblePage() {
@@ -16,6 +18,8 @@ export default function CombustiblePage() {
   const [fuelTxs, setFuelTxs] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
+  const [adjustOpen, setAdjustOpen] = useState(false);
+  const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -79,6 +83,23 @@ export default function CombustiblePage() {
     setFuelTxs((prev) => [tx, ...prev]);
     void loadData();
   }
+
+  function handleTxUpdated(updated: Transaction) {
+    setFuelTxs((prev) => prev.map((t) => (t._id === updated._id ? updated : t)));
+    setAdjustOpen(false);
+    setSelectedTx(null);
+    void loadData();
+  }
+
+  function handleTxDeleted(id: string) {
+    setFuelTxs((prev) => prev.filter((t) => t._id !== id));
+    setSelectedTx(null);
+    void loadData();
+  }
+
+  const activeSessionFuelTx = activeData
+    ? fuelTxs.find((t) => String(t.sessionId) === String(activeData.session._id)) ?? null
+    : null;
 
   return (
     <div className="min-h-screen pb-20" style={{ background: 'var(--color-background)' }}>
@@ -161,17 +182,28 @@ export default function CombustiblePage() {
             </div>
           </div>
 
-          {/* Botón CTA Cargar Combustible */}
+          {/* Botón CTA Cargar Combustible y Ajustar KM */}
           {activeData ? (
-            <Button
-              variant="primary"
-              size="xl"
-              fullWidth
-              onClick={() => setModalOpen(true)}
-              className="mt-1 font-bold shadow-md"
-            >
-              ⛽ Registrar carga & actualizar KM
-            </Button>
+            <div className="flex flex-col gap-2 mt-1">
+              <Button
+                variant="primary"
+                size="xl"
+                fullWidth
+                onClick={() => setModalOpen(true)}
+                className="font-bold shadow-md"
+              >
+                ⛽ Registrar carga & actualizar KM
+              </Button>
+              <Button
+                variant="outline"
+                size="md"
+                fullWidth
+                onClick={() => setAdjustOpen(true)}
+                className="font-bold"
+              >
+                ✏️ Ajustar odómetro (corregir KM)
+              </Button>
+            </div>
           ) : (
             <div
               className="rounded-2xl p-3 text-center flex flex-col gap-2"
@@ -238,17 +270,21 @@ export default function CombustiblePage() {
                 const costKm = delta && delta > 0 ? tx.amount / delta : null;
                 const kmL = delta && tx.liters && tx.liters > 0 ? delta / tx.liters : null;
 
+                const isEditable = Boolean(activeData && String(tx.sessionId) === String(activeData.session._id));
+
                 return (
-                  <div
+                  <button
                     key={tx._id}
-                    className="rounded-2xl p-4 flex flex-col gap-2 transition-colors"
+                    type="button"
+                    onClick={() => setSelectedTx(tx)}
+                    className="w-full text-left rounded-2xl p-4 flex flex-col gap-2 transition-all cursor-pointer active:scale-[0.99]"
                     style={{
                       background: 'var(--color-surface)',
                       border: '1px solid var(--color-border)',
                       boxShadow: 'var(--shadow-sm)',
                     }}
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between w-full">
                       <div className="flex items-center gap-2">
                         <span className="text-base">⛽</span>
                         <span className="text-sm font-bold" style={{ color: 'var(--color-text-primary)' }}>
@@ -263,6 +299,17 @@ export default function CombustiblePage() {
                         >
                           {tx.paymentMethod === 'cash' ? 'Efectivo' : 'Transf.'}
                         </span>
+                        {isEditable && (
+                          <span
+                            className="text-[10px] px-1.5 py-0.5 rounded-md font-bold"
+                            style={{
+                              background: 'var(--color-accent-soft)',
+                              color: 'var(--color-accent)',
+                            }}
+                          >
+                            Editable
+                          </span>
+                        )}
                       </div>
 
                       <span className="text-xs font-semibold tabular" style={{ color: 'var(--color-text-muted)' }}>
@@ -270,7 +317,7 @@ export default function CombustiblePage() {
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-between text-xs pt-1 border-t" style={{ borderColor: 'var(--color-border-subtle)', color: 'var(--color-text-secondary)' }}>
+                    <div className="flex items-center justify-between w-full text-xs pt-1 border-t" style={{ borderColor: 'var(--color-border-subtle)', color: 'var(--color-text-secondary)' }}>
                       <div>
                         {tx.km ? (
                           <span className="tabular font-bold">Odómetro: {formatKm(tx.km)} km</span>
@@ -297,7 +344,7 @@ export default function CombustiblePage() {
                         )}
                       </div>
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -321,6 +368,43 @@ export default function CombustiblePage() {
           />
         </BottomSheet>
       )}
+
+      {/* ── Modal de Ajuste de Odómetro ── */}
+      {activeData && (
+        <BottomSheet
+          open={adjustOpen}
+          onClose={() => setAdjustOpen(false)}
+          title="Ajustar odómetro"
+        >
+          <AdjustKmModal
+            session={activeData.session}
+            latestFuelTx={activeSessionFuelTx}
+            onSessionKmUpdated={() => {
+              setAdjustOpen(false);
+              void loadData();
+            }}
+            onTransactionKmUpdated={handleTxUpdated}
+            onCancel={() => setAdjustOpen(false)}
+          />
+        </BottomSheet>
+      )}
+
+      {/* ── Modal Detalle / Edición de Carga ── */}
+      <BottomSheet
+        open={selectedTx !== null}
+        onClose={() => setSelectedTx(null)}
+        title="Detalle · Combustible"
+      >
+        {selectedTx && (
+          <TransactionDetail
+            transaction={selectedTx}
+            sessionOpen={Boolean(activeData && String(selectedTx.sessionId) === String(activeData.session._id))}
+            onUpdated={handleTxUpdated}
+            onDeleted={handleTxDeleted}
+            onClose={() => setSelectedTx(null)}
+          />
+        )}
+      </BottomSheet>
     </div>
   );
 }

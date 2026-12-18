@@ -6,9 +6,10 @@ import { calculateSessionSummary } from '@/lib/calculations';
 // Necesario para que Mongoose pueda resolver populate('category') en serverless
 import '@/models/ExpenseCategory';
 
-// PATCH /api/sessions/:id — Ajustar initialCash de una sesión abierta
-// Body: { actualCash: number } — lo que el usuario tiene físicamente en este momento.
-// El endpoint recalcula initialCash para que expectedCash === actualCash.
+// PATCH /api/sessions/:id — Ajustar initialCash y/o initialKm de una sesión abierta
+// Body:
+//   - actualCash?: number — recalcula initialCash para que expectedCash === actualCash
+//   - initialKm?: number — corrige el odómetro inicial de la jornada abierta
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -18,18 +19,28 @@ export async function PATCH(
 
     const { id } = await params;
     const body = await request.json();
-    const { actualCash } = body;
+    const { actualCash, initialKm } = body;
 
-    // Validaciones
-    if (actualCash === undefined || actualCash === null) {
+    const hasCash = actualCash !== undefined && actualCash !== null;
+    const hasKm = initialKm !== undefined && initialKm !== null;
+
+    if (!hasCash && !hasKm) {
       return NextResponse.json(
-        { success: false, error: 'El monto real de caja es obligatorio.' },
+        { success: false, error: 'Indicá actualCash o initialKm para ajustar la jornada.' },
         { status: 400 }
       );
     }
-    if (typeof actualCash !== 'number' || isNaN(actualCash) || actualCash < 0) {
+
+    if (hasCash && (typeof actualCash !== 'number' || isNaN(actualCash) || actualCash < 0)) {
       return NextResponse.json(
         { success: false, error: 'El monto debe ser un número válido mayor o igual a 0.' },
+        { status: 400 }
+      );
+    }
+
+    if (hasKm && (typeof initialKm !== 'number' || isNaN(initialKm) || initialKm < 0)) {
+      return NextResponse.json(
+        { success: false, error: 'El kilometraje inicial debe ser un número válido mayor o igual a 0.' },
         { status: 400 }
       );
     }
@@ -43,41 +54,50 @@ export async function PATCH(
     }
     if (session.status !== 'open') {
       return NextResponse.json(
-        { success: false, error: 'Solo se puede ajustar la caja de una jornada abierta.' },
+        { success: false, error: 'Solo se puede ajustar una jornada abierta.' },
         { status: 409 }
       );
     }
 
-    // Calcular cashIncome y cashExpense actuales para derivar el nuevo initialCash
-    const transactions = await Transaction.find({ sessionId: session._id });
-    const cashIncome = transactions
-      .filter((t) => t.type === 'income' && t.paymentMethod === 'cash')
-      .reduce((sum, t) => sum + t.amount, 0);
-    const cashExpense = transactions
-      .filter((t) => t.type === 'expense' && t.paymentMethod === 'cash')
-      .reduce((sum, t) => sum + t.amount, 0);
+    if (hasCash) {
+      // Calcular cashIncome y cashExpense actuales para derivar el nuevo initialCash
+      const transactions = await Transaction.find({ sessionId: session._id });
+      const cashIncome = transactions
+        .filter((t) => t.type === 'income' && t.paymentMethod === 'cash')
+        .reduce((sum, t) => sum + t.amount, 0);
+      const cashExpense = transactions
+        .filter((t) => t.type === 'expense' && t.paymentMethod === 'cash')
+        .reduce((sum, t) => sum + t.amount, 0);
 
-    // newInitialCash garantiza que: newInitialCash + cashIncome - cashExpense === actualCash
-    const newInitialCash = actualCash - cashIncome + cashExpense;
-    if (newInitialCash < 0) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: `El monto ingresado ($${actualCash}) es menor que los gastos en efectivo registrados ($${cashExpense - cashIncome}). Revisá las transacciones.`,
-        },
-        { status: 400 }
-      );
+      // newInitialCash garantiza que: newInitialCash + cashIncome - cashExpense === actualCash
+      const newInitialCash = actualCash - cashIncome + cashExpense;
+      if (newInitialCash < 0) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `El monto ingresado ($${actualCash}) es menor que los gastos en efectivo registrados ($${cashExpense - cashIncome}). Revisá las transacciones.`,
+          },
+          { status: 400 }
+        );
+      }
+
+      session.initialCash = newInitialCash;
+      console.info(`[sessions] Cash adjusted: session ${id}, actualCash=${actualCash}, newInitialCash=${newInitialCash}`);
     }
 
-    session.initialCash = newInitialCash;
-    await session.save();
+    if (hasKm) {
+      session.initialKm = Math.round(initialKm);
+      console.info(`[sessions] Initial KM adjusted: session ${id}, initialKm=${session.initialKm}`);
+    }
 
-    console.info(`[sessions] Cash adjusted: session ${id}, actualCash=${actualCash}, newInitialCash=${newInitialCash}`);
+    await session.save();
+    await session.populate('vehicleId');
+
     return NextResponse.json({ success: true, data: session });
   } catch (error) {
     console.error('[sessions/:id] PATCH error:', error);
     return NextResponse.json(
-      { success: false, error: 'No se pudo ajustar la caja. Intentá nuevamente.' },
+      { success: false, error: 'No se pudo ajustar la jornada. Intentá nuevamente.' },
       { status: 500 }
     );
   }

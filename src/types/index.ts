@@ -128,7 +128,7 @@ export interface CreateVehiclePayload {
 // Tipos de Analytics — Fase 4
 // ──────────────────────────────────────────────
 
-export type PeriodPreset = 'today' | 'week' | 'month' | 'prev-month' | 'custom';
+export type PeriodPreset = 'today' | 'yesterday' | 'week' | 'prev-week' | 'month' | 'prev-month' | 'custom';
 
 export interface PeriodFilter {
   preset: PeriodPreset;

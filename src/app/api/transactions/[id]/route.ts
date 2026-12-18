@@ -90,10 +90,27 @@ export async function PATCH(
     if (platform !== undefined) transaction.platform = platform;
     if (paymentMethod !== undefined) transaction.paymentMethod = paymentMethod;
     if (description !== undefined) transaction.description = description?.trim() || undefined;
-    if (km !== undefined) transaction.km = typeof km === 'number' && km >= 0 ? km : undefined;
-    if (liters !== undefined) transaction.liters = typeof liters === 'number' && liters >= 0 ? liters : undefined;
+    if (km !== undefined) {
+      if (km !== null && (typeof km !== 'number' || isNaN(km) || km < 0)) {
+        return NextResponse.json(
+          { success: false, error: 'El odómetro debe ser un número válido mayor o igual a 0.' },
+          { status: 400 }
+        );
+      }
+      transaction.km = km === null ? undefined : Math.round(km);
+    }
+    if (liters !== undefined) {
+      if (liters !== null && (typeof liters !== 'number' || isNaN(liters) || liters < 0)) {
+        return NextResponse.json(
+          { success: false, error: 'Los litros deben ser un número válido mayor o igual a 0.' },
+          { status: 400 }
+        );
+      }
+      transaction.liters = liters === null ? undefined : liters;
+    }
 
     await transaction.save();
+    await transaction.populate('category');
     return NextResponse.json({ success: true, data: transaction });
   } catch (error) {
     console.error('[transactions/:id] PATCH error:', error);

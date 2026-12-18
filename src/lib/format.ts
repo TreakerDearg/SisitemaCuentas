@@ -35,6 +35,11 @@ export function formatTime(dateStr: string | Date): string {
   });
 }
 
+function isUtcDateOnly(dateStr: string | Date): boolean {
+  if (typeof dateStr !== 'string') return false;
+  return /^\d{4}-\d{2}-\d{2}$/.test(dateStr) || /T00:00:00(\.000)?Z$/.test(dateStr);
+}
+
 /**
  * Formatea una fecha ISO como fecha corta: "22 AGO 2026".
  */
@@ -45,6 +50,7 @@ export function formatDate(dateStr: string | Date): string {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
+      ...(isUtcDateOnly(dateStr) ? { timeZone: 'UTC' } : {}),
     })
     .toUpperCase()
     .replace('.', '');
@@ -59,6 +65,7 @@ export function formatDateShort(dateStr: string | Date): string {
     .toLocaleDateString('es-AR', {
       day: '2-digit',
       month: 'short',
+      ...(isUtcDateOnly(dateStr) ? { timeZone: 'UTC' } : {}),
     })
     .toUpperCase()
     .replace('.', '');
@@ -165,12 +172,29 @@ export function getPeriodRange(preset: string): { from: string; to: string } {
     return { from: today, to: today };
   }
 
+  if (preset === 'yesterday') {
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    const yStr = fmt(yesterday);
+    return { from: yStr, to: yStr };
+  }
+
   if (preset === 'week') {
     const day = now.getDay(); // 0=Sun
     const diff = day === 0 ? -6 : 1 - day; // Monday
     const monday = new Date(now);
     monday.setDate(now.getDate() + diff);
     return { from: fmt(monday), to: today };
+  }
+
+  if (preset === 'prev-week') {
+    const day = now.getDay(); // 0=Sun
+    const diffToThisMonday = day === 0 ? -6 : 1 - day;
+    const prevMonday = new Date(now);
+    prevMonday.setDate(now.getDate() + diffToThisMonday - 7);
+    const prevSunday = new Date(prevMonday);
+    prevSunday.setDate(prevMonday.getDate() + 6);
+    return { from: fmt(prevMonday), to: fmt(prevSunday) };
   }
 
   if (preset === 'month') {
@@ -188,6 +212,26 @@ export function getPeriodRange(preset: string): { from: string; to: string } {
   const from30 = new Date(now);
   from30.setDate(now.getDate() - 29);
   return { from: fmt(from30), to: today };
+}
+
+/**
+ * Formatea un rango YYYY-MM-DD .. YYYY-MM-DD de forma legible para el usuario.
+ * Ej: ("2026-12-17", "2026-12-17") -> "17 DIC 2026"
+ *     ("2026-12-07", "2026-12-13") -> "07 DIC → 13 DIC 2026"
+ */
+export function formatDateRangeLabel(from: string, to: string): string {
+  if (!from || !to) return '';
+  const parseLocal = (iso: string) => {
+    const [y, m, d] = iso.split('-').map(Number);
+    return new Date(y, (m || 1) - 1, d || 1);
+  };
+  const dFrom = parseLocal(from);
+  const dTo = parseLocal(to);
+  if (from === to) return formatDate(dFrom);
+  if (dFrom.getFullYear() === dTo.getFullYear()) {
+    return `${formatDateShort(dFrom)} → ${formatDate(dTo)}`;
+  }
+  return `${formatDate(dFrom)} → ${formatDate(dTo)}`;
 }
 
 /**
