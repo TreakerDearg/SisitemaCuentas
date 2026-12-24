@@ -13,19 +13,16 @@ export async function PATCH(
 
     const { id } = await params;
     const body = await request.json();
-    const { finalKm, notes, clientRequestId } = body;
+    const { finalKm: finalKmRaw, notes, clientRequestId } = body;
 
-    if (finalKm === undefined || finalKm === null) {
-      return NextResponse.json(
-        { success: false, error: 'El KM final es obligatorio para cerrar la jornada.' },
-        { status: 400 }
-      );
-    }
-    if (typeof finalKm !== 'number' || finalKm < 0) {
-      return NextResponse.json(
-        { success: false, error: 'El KM final debe ser un número válido.' },
-        { status: 400 }
-      );
+    // finalKm is optional — validate only when explicitly provided
+    if (finalKmRaw !== undefined && finalKmRaw !== null) {
+      if (typeof finalKmRaw !== 'number' || finalKmRaw < 0) {
+        return NextResponse.json(
+          { success: false, error: 'El KM final debe ser un número válido.' },
+          { status: 400 }
+        );
+      }
     }
 
     if (clientRequestId) {
@@ -48,6 +45,11 @@ export async function PATCH(
         { status: 200 }
       );
     }
+
+    // ── Resolve finalKm: use provided value or fall back ─────
+    const finalKm: number = (finalKmRaw !== undefined && finalKmRaw !== null)
+      ? (finalKmRaw as number)
+      : (session.finalKm ?? session.initialKm);
 
     // ── Validación de KM ─────────────────────────────────────
     if (finalKm < session.initialKm) {

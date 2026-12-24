@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import type { ActiveSessionData, Transaction, WorkSession } from '@/types';
 import { formatCurrency, formatKm, formatTime, formatDateShort } from '@/lib/format';
 import Button from '@/components/ui/Button';
@@ -15,7 +15,7 @@ import AdjustKmModal from '@/components/fuel/AdjustKmModal';
 import Toast, { ToastType } from '@/components/ui/Toast';
 import ThemeToggle from '@/components/ui/ThemeToggle';
 import Link from 'next/link';
-import { adjustSessionCash } from '@/lib/api';
+import { adjustSessionCash, closeSession } from '@/lib/api';
 
 interface ActiveSessionProps {
   data: ActiveSessionData;
@@ -38,6 +38,22 @@ export default function ActiveSession({ data, onDataChange, onSessionClosed }: A
     typeof session.vehicleId === 'object' && session.vehicleId !== null
       ? (session.vehicleId as { name?: string }).name ?? ''
       : '';
+
+  // Midnight auto-close timer
+  const handleAutomaticClose = useCallback(async () => {
+    try {
+      const closed = await closeSession(session._id, { notes: 'Cierre automático' });
+      onSessionClosed(closed, summary.expectedCash);
+    } catch {
+      // If the cron already closed the session, closeSession returns 200 (idempotent) — no error to handle
+    }
+  }, [session._id, summary.expectedCash, onSessionClosed]);
+
+  useEffect(() => {
+    const msUntilMidnight = new Date().setHours(24, 0, 0, 0) - Date.now();
+    const timer = setTimeout(handleAutomaticClose, msUntilMidnight);
+    return () => clearTimeout(timer);
+  }, [handleAutomaticClose]);
 
   // Odómetro más reciente: última transacción con KM o KM inicial
   const latestKm =

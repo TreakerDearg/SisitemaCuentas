@@ -87,7 +87,7 @@ export interface CreateSessionPayload {
 }
 
 export interface CloseSessionPayload {
-  finalKm: number;
+  finalKm?: number;
   actualCash?: number;
   notes?: string;
 }
