@@ -1,45 +1,36 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { handleSchedule } from '@vercel/schedules';
 import connectDB from '@/lib/mongodb';
 import WorkSession from '@/models/WorkSession';
 
-// GET /api/cron/close-sessions — Vercel Cron Job handler
-// Closes all open sessions automatically (runs at 03:00 UTC daily).
-export async function GET(request: NextRequest) {
-  const authHeader = request.headers.get('Authorization');
-  const expected = `Bearer ${process.env.CRON_SECRET}`;
+// POST /api/cron/close-sessions — Vercel Schedules private function handler
+// Closes all open sessions at 03:00 UTC (= 00:00 ART) daily.
+// Private endpoint — only Vercel's scheduler can invoke it. No CRON_SECRET needed.
+export const POST = handleSchedule(async (metadata) => {
+  console.info(
+    `[schedules/close-sessions] run ${metadata.executionId} scheduled for ${metadata.scheduledAt.toISOString()}`
+  );
 
-  if (!authHeader || authHeader !== expected) {
-    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  await connectDB();
+
+  const openSessions = await WorkSession.find({ status: 'open' });
+
+  if (openSessions.length === 0) {
+    console.info('[schedules/close-sessions] No open sessions found.');
+    return;
   }
 
-  try {
-    await connectDB();
+  const now = new Date();
+  const sessionIds: string[] = [];
 
-    const openSessions = await WorkSession.find({ status: 'open' });
-
-    if (openSessions.length === 0) {
-      return NextResponse.json({ success: true, closed: 0, sessionIds: [] });
-    }
-
-    const now = new Date();
-    const sessionIds: string[] = [];
-
-    for (const session of openSessions) {
-      session.status = 'closed';
-      session.endTime = now;
-      session.finalKm = session.finalKm ?? session.initialKm;
-      await session.save();
-      sessionIds.push(String(session._id));
-    }
-
-    console.info(`[cron/close-sessions] Closed ${sessionIds.length} session(s): ${sessionIds.join(', ')}`);
-
-    return NextResponse.json({ success: true, closed: sessionIds.length, sessionIds });
-  } catch (error) {
-    console.error('[cron/close-sessions] GET error:', error);
-    return NextResponse.json(
-      { success: false, error: 'No se pudieron cerrar las sesiones.' },
-      { status: 500 }
-    );
+  for (const session of openSessions) {
+    session.status = 'closed';
+    session.endTime = now;
+    session.finalKm = session.finalKm ?? session.initialKm;
+    await session.save();
+    sessionIds.push(String(session._id));
   }
-}
+
+  console.info(
+    `[schedules/close-sessions] Closed ${sessionIds.length} session(s): ${sessionIds.join(', ')}`
+  );
+});

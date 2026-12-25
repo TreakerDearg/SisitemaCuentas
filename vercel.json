@@ -1,8 +1,14 @@
 {
-  "crons": [
-    {
-      "path": "/api/cron/close-sessions",
-      "schedule": "0 3 * * *"
+  "functions": {
+    "src/app/api/cron/close-sessions/route.ts": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
     }
-  ]
+  },
+  "schedules": {
+    "close-sessions": {
+      "schedule": "0 3 * * *",
+      "timezone": "America/Argentina/Buenos_Aires",
+      "function": "api/cron/close-sessions"
+    }
+  }
 }
